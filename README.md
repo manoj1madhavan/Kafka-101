@@ -79,16 +79,104 @@ The consumer prints `Received key=key-1 value=Hello World 1 partition=... offset
 mvn -q compile exec:java -Dexec.mainClass=com.kafka101.multiconsumer.MultiConsumerDemo -Dexec.args="3"
 ```
 
-Send 30 messages spread over 6 keys from a second terminal:
+Send 30 messages from a second terminal. They use 6 keys, `order-0` to `order-5`, which spread evenly with 2 keys per partition:
 
 ```bash
 mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.SampleDataProducer
 ```
 
 **What you should see**
-- `groupA-c1`, `c2` and `c3` are each `assigned` one partition. Together they process all 30 messages once.
-- `groupB-c1` is assigned all 3 partitions and processes all 30 messages again on its own.
-- With `-Dexec.args="4"`, one group-A consumer gets no partition and stays idle. A group can't use more consumers than the topic has partitions.
+
+```
+[groupA-c1] owns [hello-topic-0]
+[groupA-c2] owns [hello-topic-1]
+[groupA-c3] owns [hello-topic-2]
+[groupB-c1] owns [hello-topic-0, hello-topic-1, hello-topic-2]
+[groupA-c1] p0 off=0 key=order-2 value=Hello World 2
+[groupA-c2] p1 off=0 key=order-1 value=Hello World 1
+[groupA-c3] p2 off=0 key=order-4 value=Hello World 4
+...
+```
+
+- `groupA-c1`, `c2` and `c3` each own one partition and process 10 messages each, so the group processes all 30 messages once.
+- `groupB-c1` owns all 3 partitions and processes all 30 messages again on its own.
+
+### More consumers than partitions: `-Dexec.args="4"`
+
+A group can't use more consumers than the topic has partitions. Start 4 group-A consumers on the 3-partition topic:
+
+```bash
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.multiconsumer.MultiConsumerDemo -Dexec.args="4"
+```
+
+Send the messages again from a second terminal:
+
+```bash
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.SampleDataProducer
+```
+
+The output starts like this:
+
+```
+[groupA-c1] owns [hello-topic-0]
+[groupA-c2] owns [hello-topic-1]
+[groupA-c3] owns [hello-topic-2]
+[groupA-c4] owns []
+[groupB-c1] owns [hello-topic-0, hello-topic-1, hello-topic-2]
+```
+
+`groupA-c4` owns no partition, so it prints no messages. `c1`, `c2` and `c3` still process 10 messages each. The 4th consumer isn't wasted, though: it's a **standby** that takes over if another consumer in the group stops.
+
+### Standby takeover: two terminals
+
+Ctrl+C stops every consumer in one program at once, so use two programs in the same group to see the takeover.
+
+In terminal 1, start 3 group-A consumers. They take all 3 partitions:
+
+```bash
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.multiconsumer.MultiConsumerDemo -Dexec.args="3"
+```
+
+In terminal 2, start 1 more group-A consumer. It's the standby:
+
+```bash
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.multiconsumer.MultiConsumerDemo -Dexec.args="1"
+```
+
+Terminal 2 shows `[groupA-c1] owns []`. Send 6 messages from a third terminal. Terminal 1 processes them all:
+
+```bash
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.SampleDataProducer -Dexec.args="6"
+```
+
+Now press **Ctrl+C in terminal 1**. Its consumers give up their partitions:
+
+```
+[groupA-c1] revoked  [hello-topic-0]
+[groupA-c2] revoked  [hello-topic-1]
+[groupA-c3] revoked  [hello-topic-2]
+```
+
+A few seconds later, the standby in terminal 2 takes over all 3 partitions:
+
+```
+[groupA-c1] owns []
+[groupA-c1] owns [hello-topic-0, hello-topic-1, hello-topic-2]
+```
+
+Send 6 more messages from terminal 3. Terminal 2 now processes them, starting at `off=2` on each partition, right after the last message terminal 1 committed. No message is skipped or processed twice:
+
+```
+[groupA-c1] p1 off=2 key=order-1 value=Hello World 1
+[groupA-c1] p0 off=2 key=order-2 value=Hello World 2
+[groupA-c1] p2 off=2 key=order-4 value=Hello World 4
+```
+
+The offsets in the output depend on how many messages are already in the topic. To start from 0, delete and recreate it with `docker compose down -v` and then `docker compose up -d`.
+
+Each consumer prints its full assignment after every rebalance. With the cooperative assignor, Kafka reports only the partitions added in that rebalance, which is often an empty list even for a busy consumer, so the full assignment is clearer.
+
+### Check positions and lag
 
 To check each group's position and lag:
 

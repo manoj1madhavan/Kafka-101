@@ -12,6 +12,7 @@ import org.apache.kafka.common.errors.WakeupException;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
 
@@ -49,7 +50,9 @@ public class ConsumerWorker implements Runnable {
 
                 @Override
                 public void onPartitionsAssigned(Collection<TopicPartition> parts) {
-                    System.out.printf("[%s] assigned %s%n", name, parts);
+                    // With the cooperative assignor, 'parts' lists only partitions added in this rebalance
+                    // (often empty), so print everything this consumer owns now. Empty means idle (standby).
+                    System.out.printf("[%s] owns %s%n", name, sorted(consumer.assignment()));
                 }
             });
 
@@ -69,6 +72,13 @@ public class ConsumerWorker implements Runnable {
             consumer.close();
             System.out.printf("[%s] closed%n", name);
         }
+    }
+
+    private static List<String> sorted(Collection<TopicPartition> parts) {
+        return parts.stream()
+                .sorted(Comparator.comparing(TopicPartition::topic).thenComparingInt(TopicPartition::partition))
+                .map(TopicPartition::toString)
+                .toList();
     }
 
     /** Stops the worker. wakeup() is the only KafkaConsumer method that is safe to call from another thread. */
