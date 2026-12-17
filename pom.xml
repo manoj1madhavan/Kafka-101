@@ -10,6 +10,14 @@
   <name>Kafka 101 samples</name>
   <description>Plain Java Kafka producer and consumer samples: hello world, consumer groups, retry with DLQ, and seek-based retry.</description>
 
+  <developers>
+    <developer>
+      <id>manoj1madhavan</id>
+      <name>Manoj Madhavan</name>
+      <url>https://github.com/manoj1madhavan</url>
+    </developer>
+  </developers>
+
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

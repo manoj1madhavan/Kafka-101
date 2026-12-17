@@ -1,6 +1,6 @@
 # Kafka-101
 
-**Author:** Manoj Madhavan
+**Author:** [Manoj Madhavan](https://github.com/manoj1madhavan)
 
 Plain Java samples for Apache Kafka, from a first producer and consumer to retry patterns you can use in production. They use only the official `kafka-clients` library, with no framework.
 
